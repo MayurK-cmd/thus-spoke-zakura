@@ -334,7 +334,7 @@ jobs:
             setsid nohup /tmp/preview-artifact/ths --name "$INSTANCE" \
               start --docker --port-offset "$PORT_OFFSET" --no-open \
               > /tmp/ths-preview.log 2>&1 &
-            REMOTE
+          REMOTE
       - name: Wait for the dashboard and check that the preview answers
         env:
           INSTANCE: ${{ steps.configure.outputs.instance }}
