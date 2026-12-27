@@ -1478,9 +1478,11 @@ def provision_machine(
     label_arguments = [item for key, value in labels.items() for item in ("--label", f"{key}={value}")]
     run(
         [
-            "docker", "run", "-d", "--name", name, *label_arguments,
-            "-v", "/var/run/docker.sock:/var/run/docker.sock",
-            "ubuntu:24.04", "sleep", "infinity",
+            "docker", "run", "-d", "--privileged", "--name", name, *label_arguments,
+            # The machine runs its own Docker daemon, like a VM would.
+            # Sharing the host daemon's socket makes the launcher's
+            # container inspections time out.
+            "docker:27-dind",
         ]
     )
     return Machine(name=name, provider=provider)

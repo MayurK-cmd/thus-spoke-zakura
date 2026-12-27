@@ -243,11 +243,11 @@ jobs:
         with:
           name: preview-${{ needs.plan.outputs.pr }}-${{ needs.plan.outputs.sha }}
           path: preview-artifact
-      - name: Load the images on this host (local provider)
+      - name: Stop the previous local machine
         if: steps.provision.outputs.machine_provider == 'local'
         run: |
-          docker load --input preview-artifact/app.tar
-          docker load --input preview-artifact/ztreamer.tar
+          # A new commit gets a fresh machine. The old one was destroyed
+          # with its job, so there is nothing to stop on this host.
           chmod +x preview-artifact/ths
           docker images --digests | grep -E 'ztreamer|thus-spoke' || true
       - name: Stop the previous preview (local provider)
@@ -294,14 +294,18 @@ jobs:
           PORT_OFFSET: ${{ steps.configure.outputs.port_offset }}
           MACHINE_NAME: ${{ steps.provision.outputs.machine_name }}
         run: |
-          # The local provider is a container on this runner host, used by
-          # forks and CI. It receives the built artifact and nothing else.
+          # The local provider is a privileged container with its own
+          # Docker daemon on this runner host, used by forks and CI. It
+          # receives the built artifact and nothing else.
           docker cp preview-artifact/ths "$MACHINE_NAME:/tmp/ths"
-          docker exec "$MACHINE_NAME" bash -c \
-            "apt-get update -qq \
-            && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io > /tmp/apt.log 2>&1 \
+          docker cp preview-artifact/app.tar "$MACHINE_NAME:/tmp/app.tar"
+          docker cp preview-artifact/ztreamer.tar "$MACHINE_NAME:/tmp/ztreamer.tar"
+          docker exec "$MACHINE_NAME" sh -c \
+            "for i in \$(seq 1 30); do docker version >/dev/null 2>&1 && break; sleep 2; done \
+            && docker load --input /tmp/app.tar \
+            && docker load --input /tmp/ztreamer.tar \
             && chmod +x /tmp/ths"
-          docker exec -d "$MACHINE_NAME" bash -c \
+          docker exec -d "$MACHINE_NAME" sh -c \
             "setsid nohup /tmp/ths --name '$INSTANCE' \
               start --docker --port-offset '$PORT_OFFSET' --no-open \
               > /tmp/ths-start.log 2>&1 &"
@@ -354,12 +358,16 @@ jobs:
             docker exec "$MACHINE_NAME" /tmp/ths --name "$INSTANCE" endpoints
           else
             # The preview is only reported once it answers on the machine.
+            probe() {
+              ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+                -o BatchMode=yes -i "$RUNNER_TEMP/preview_key" \
+                "ubuntu@$MACHINE_HOST" \
+                "INSTANCE='$INSTANCE' bash -s" <<'REMOTE'
+              /tmp/preview-artifact/ths --name "$INSTANCE" wait --timeout 10
+          REMOTE
+            }
             for _ in $(seq 1 60); do
-              if ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-                  -o BatchMode=yes -i "$RUNNER_TEMP/preview_key" \
-                  "ubuntu@$MACHINE_HOST" \
-                  "/tmp/preview-artifact/ths --name '$INSTANCE' wait --timeout 10" \
-                  2>/dev/null; then
+              if probe 2>/dev/null; then
                 echo "the preview answers on the machine at 127.0.0.1:$DASHBOARD_PORT"
                 exit 0
               fi
