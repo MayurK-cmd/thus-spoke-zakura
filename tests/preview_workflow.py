@@ -1377,7 +1377,7 @@ class MachineTests(unittest.TestCase):
             412, provider="local", runner=runner, now=1000
         )
         self.assertEqual(machine.name, "ths-preview-pr-412")
-        self.assertEqual(calls[0][:4], ["docker", "run", "-d", "--name"])
+        self.assertEqual(calls[0][:5], ["docker", "run", "-d", "--privileged", "--name"])
         removed = preview.destroy_machine(412, provider="local", runner=runner)
         self.assertEqual(removed, 1)
         self.assertEqual(calls[-1], ["docker", "rm", "-f", "ths-preview-pr-412"])
