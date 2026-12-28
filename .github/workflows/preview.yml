@@ -306,13 +306,16 @@ jobs:
             && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io > /root/apt.log 2>&1"
           docker exec -d "$MACHINE_NAME" bash -c \
             "setsid nohup dockerd --storage-driver=vfs > /root/dockerd.log 2>&1 &"
-          docker exec "$MACHINE_NAME" bash -c \
+          ztreamer_ref="$(sed -n 's/^pub(\([^)]*\)) *const ZTREAMER_IMAGE: &str = "\(.*\)";$/\2/p' \
+            crates/ths-cli/src/runtime/images.rs)"
+          docker exec -e ZTREAMER_REF="$ztreamer_ref" "$MACHINE_NAME" bash -c \
             "for i in \$(seq 1 30); do docker version >/dev/null 2>&1 && break; sleep 2; done \
             && cp /opt/preview-artifact/app.tar /root/app.tar \
             && cp /opt/preview-artifact/ztreamer.tar /root/ztreamer.tar \
             && cp /opt/preview-artifact/ths /root/ths \
             && docker load --input /root/app.tar \
             && docker load --input /root/ztreamer.tar \
+            && docker pull \"\$ZTREAMER_REF\" \
             && chmod +x /root/ths"
           docker exec -d "$MACHINE_NAME" bash -c \
             "setsid nohup /root/ths --name '$INSTANCE' \
@@ -339,13 +342,16 @@ jobs:
             sleep 10
           done
           scp "${ssh_opts[@]}" -r preview-artifact "ubuntu@$MACHINE_HOST:/tmp/preview-artifact"
+          ztreamer_ref="$(sed -n 's/^pub(\([^)]*\)) *const ZTREAMER_IMAGE: &str = "\(.*\)";$/\2/p' \
+            crates/ths-cli/src/runtime/images.rs)"
           ssh "${ssh_opts[@]}" "ubuntu@$MACHINE_HOST" \
-            bash -s -- "$INSTANCE" "$PORT_OFFSET" <<'REMOTE'
+            bash -s -- "$INSTANCE" "$PORT_OFFSET" "$ztreamer_ref" <<'REMOTE'
             INSTANCE="$1"
             PORT_OFFSET="$2"
             chmod +x /tmp/preview-artifact/ths
             docker load --input /tmp/preview-artifact/app.tar
             docker load --input /tmp/preview-artifact/ztreamer.tar
+            docker pull "$3"
             setsid nohup /tmp/preview-artifact/ths --name "$INSTANCE" \
               start --docker --port-offset "$PORT_OFFSET" --no-open \
               > /tmp/ths-preview.log 2>&1 &
