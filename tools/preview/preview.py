@@ -1477,8 +1477,10 @@ def provision_machine(
     # forks and CI, never a production security boundary.
     run = runner or _run_docker
     label_arguments = [item for key, value in labels.items() for item in ("--label", f"{key}={value}")]
+    # Not under /tmp: the dind entrypoint mounts a tmpfs there after the
+    # container starts, which would hide the mount underneath it.
     mounts = (
-        ["-v", f"{artifact_dir}:/tmp/preview-artifact:ro"] if artifact_dir else []
+        ["-v", f"{artifact_dir}:/opt/preview-artifact:ro"] if artifact_dir else []
     )
     run(
         [

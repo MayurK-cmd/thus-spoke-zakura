@@ -1377,7 +1377,7 @@ class MachineTests(unittest.TestCase):
             412, provider="local", runner=runner, now=1000, artifact_dir="/tmp/artifacts"
         )
         self.assertEqual(machine.name, "ths-preview-pr-412")
-        self.assertIn("/tmp/artifacts:/tmp/preview-artifact:ro", calls[0])
+        self.assertIn("/tmp/artifacts:/opt/preview-artifact:ro", calls[0])
         self.assertIn("docker:27-dind", calls[0])
         self.assertEqual(calls[0][:5], ["docker", "run", "-d", "--privileged", "--name"])
         removed = preview.destroy_machine(412, provider="local", runner=runner)
