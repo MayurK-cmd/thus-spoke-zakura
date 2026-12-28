@@ -305,7 +305,7 @@ jobs:
             "apt-get update -qq \
             && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io > /root/apt.log 2>&1"
           docker exec -d "$MACHINE_NAME" bash -c \
-            "setsid nohup dockerd > /root/dockerd.log 2>&1 &"
+            "setsid nohup dockerd --storage-driver=vfs > /root/dockerd.log 2>&1 &"
           docker exec "$MACHINE_NAME" bash -c \
             "for i in \$(seq 1 30); do docker version >/dev/null 2>&1 && break; sleep 2; done \
             && cp /opt/preview-artifact/app.tar /root/app.tar \
