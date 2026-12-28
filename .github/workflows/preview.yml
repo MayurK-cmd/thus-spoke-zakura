@@ -298,6 +298,9 @@ jobs:
           # The local provider is a privileged container with its own
           # Docker daemon on this runner host, used by forks and CI. It
           # receives the built artifact and nothing else.
+          ls -la preview-artifact
+          docker inspect "$MACHINE_NAME" --format '{{json .Mounts}}'
+          docker exec "$MACHINE_NAME" ls -la /tmp/preview-artifact || true
           docker exec "$MACHINE_NAME" sh -c \
             "for i in \$(seq 1 30); do docker version >/dev/null 2>&1 && break; sleep 2; done \
             && docker load --input /tmp/preview-artifact/app.tar \
