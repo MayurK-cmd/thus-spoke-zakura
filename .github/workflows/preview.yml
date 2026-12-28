@@ -220,6 +220,11 @@ jobs:
           python3 tools/preview/preview.py verify \
             --pr "$PREVIEW_PR" \
             --sha "$PREVIEW_SHA"
+      - name: Download the build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: preview-${{ needs.plan.outputs.pr }}-${{ needs.plan.outputs.sha }}
+          path: preview-artifact
       - name: Provision the preview machine
         id: provision
         env:
@@ -233,16 +238,12 @@ jobs:
         run: |
           args=(--pr "$PREVIEW_PR" --sha "$PREVIEW_SHA" --provider "$PREVIEW_PROVIDER"
             --server-type "$PREVIEW_SERVER_TYPE" --image "$PREVIEW_MACHINE_IMAGE"
+            --artifact-dir "$PWD/preview-artifact"
             --github-output "$GITHUB_OUTPUT")
           if [ -n "$PREVIEW_SSH_PUBLIC_KEY" ]; then
             args+=(--ssh-key "$PREVIEW_SSH_PUBLIC_KEY")
           fi
           python3 tools/preview/preview.py provision "${args[@]}"
-      - name: Download the build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: preview-${{ needs.plan.outputs.pr }}-${{ needs.plan.outputs.sha }}
-          path: preview-artifact
       - name: Stop the previous local machine
         if: steps.provision.outputs.machine_provider == 'local'
         run: |
@@ -297,16 +298,13 @@ jobs:
           # The local provider is a privileged container with its own
           # Docker daemon on this runner host, used by forks and CI. It
           # receives the built artifact and nothing else.
-          docker cp preview-artifact/ths "$MACHINE_NAME:/tmp/ths"
-          docker cp preview-artifact/app.tar "$MACHINE_NAME:/tmp/app.tar"
-          docker cp preview-artifact/ztreamer.tar "$MACHINE_NAME:/tmp/ztreamer.tar"
           docker exec "$MACHINE_NAME" sh -c \
             "for i in \$(seq 1 30); do docker version >/dev/null 2>&1 && break; sleep 2; done \
-            && docker load --input /tmp/app.tar \
-            && docker load --input /tmp/ztreamer.tar \
-            && chmod +x /tmp/ths"
+            && docker load --input /tmp/preview-artifact/app.tar \
+            && docker load --input /tmp/preview-artifact/ztreamer.tar \
+            && chmod +x /tmp/preview-artifact/ths"
           docker exec -d "$MACHINE_NAME" sh -c \
-            "setsid nohup /tmp/ths --name '$INSTANCE' \
+            "setsid nohup /tmp/preview-artifact/ths --name '$INSTANCE' \
               start --docker --port-offset '$PORT_OFFSET' --no-open \
               > /tmp/ths-start.log 2>&1 &"
       - name: Deploy to the cloud machine
@@ -331,7 +329,9 @@ jobs:
           done
           scp "${ssh_opts[@]}" -r preview-artifact "ubuntu@$MACHINE_HOST:/tmp/preview-artifact"
           ssh "${ssh_opts[@]}" "ubuntu@$MACHINE_HOST" \
-            "INSTANCE='$INSTANCE' PORT_OFFSET='$PORT_OFFSET' bash -s" <<'REMOTE'
+            bash -s -- "$INSTANCE" "$PORT_OFFSET" <<'REMOTE'
+            INSTANCE="$1"
+            PORT_OFFSET="$2"
             chmod +x /tmp/preview-artifact/ths
             docker load --input /tmp/preview-artifact/app.tar
             docker load --input /tmp/preview-artifact/ztreamer.tar
@@ -348,22 +348,22 @@ jobs:
           MACHINE_PROVIDER: ${{ steps.provision.outputs.machine_provider }}
         run: |
           if [ "$MACHINE_PROVIDER" = "local" ]; then
-            if ! docker exec "$MACHINE_NAME" /tmp/ths --name "$INSTANCE" wait --timeout 300; then
+            if ! docker exec "$MACHINE_NAME" /tmp/preview-artifact/ths --name "$INSTANCE" wait --timeout 300; then
               echo "the launcher log inside the machine:" >&2
               docker exec "$MACHINE_NAME" cat /tmp/ths-start.log >&2 || true
               echo "images visible inside the machine:" >&2
               docker exec "$MACHINE_NAME" docker images --digests >&2 || true
               exit 1
             fi
-            docker exec "$MACHINE_NAME" /tmp/ths --name "$INSTANCE" endpoints
+            docker exec "$MACHINE_NAME" /tmp/preview-artifact/ths --name "$INSTANCE" endpoints
           else
             # The preview is only reported once it answers on the machine.
             probe() {
               ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
                 -o BatchMode=yes -i "$RUNNER_TEMP/preview_key" \
                 "ubuntu@$MACHINE_HOST" \
-                "INSTANCE='$INSTANCE' bash -s" <<'REMOTE'
-              /tmp/preview-artifact/ths --name "$INSTANCE" wait --timeout 10
+                bash -s -- "$INSTANCE" <<'REMOTE'
+              /tmp/preview-artifact/ths --name "$1" wait --timeout 10
           REMOTE
             }
             for _ in $(seq 1 60); do
