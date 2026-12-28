@@ -303,13 +303,16 @@ jobs:
           docker exec "$MACHINE_NAME" ls -la /tmp/preview-artifact || true
           docker exec "$MACHINE_NAME" sh -c \
             "for i in \$(seq 1 30); do docker version >/dev/null 2>&1 && break; sleep 2; done \
-            && docker load --input /tmp/preview-artifact/app.tar \
-            && docker load --input /tmp/preview-artifact/ztreamer.tar \
-            && chmod +x /tmp/preview-artifact/ths"
+            && cp /tmp/preview-artifact/app.tar /root/app.tar \
+            && cp /tmp/preview-artifact/ztreamer.tar /root/ztreamer.tar \
+            && cp /tmp/preview-artifact/ths /root/ths \
+            && docker load --input /root/app.tar \
+            && docker load --input /root/ztreamer.tar \
+            && chmod +x /root/ths"
           docker exec -d "$MACHINE_NAME" sh -c \
-            "setsid nohup /tmp/preview-artifact/ths --name '$INSTANCE' \
+            "setsid nohup /root/ths --name '$INSTANCE' \
               start --docker --port-offset '$PORT_OFFSET' --no-open \
-              > /tmp/ths-start.log 2>&1 &"
+              > /root/ths-start.log 2>&1 &"
       - name: Deploy to the cloud machine
         if: steps.provision.outputs.machine_provider == 'hetzner'
         env:
@@ -351,14 +354,14 @@ jobs:
           MACHINE_PROVIDER: ${{ steps.provision.outputs.machine_provider }}
         run: |
           if [ "$MACHINE_PROVIDER" = "local" ]; then
-            if ! docker exec "$MACHINE_NAME" /tmp/preview-artifact/ths --name "$INSTANCE" wait --timeout 300; then
+            if ! docker exec "$MACHINE_NAME" /root/ths --name "$INSTANCE" wait --timeout 300; then
               echo "the launcher log inside the machine:" >&2
-              docker exec "$MACHINE_NAME" cat /tmp/ths-start.log >&2 || true
+              docker exec "$MACHINE_NAME" cat /root/ths-start.log >&2 || true
               echo "images visible inside the machine:" >&2
               docker exec "$MACHINE_NAME" docker images --digests >&2 || true
               exit 1
             fi
-            docker exec "$MACHINE_NAME" /tmp/preview-artifact/ths --name "$INSTANCE" endpoints
+            docker exec "$MACHINE_NAME" /root/ths --name "$INSTANCE" endpoints
           else
             # The preview is only reported once it answers on the machine.
             probe() {
