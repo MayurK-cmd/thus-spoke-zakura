@@ -301,7 +301,12 @@ jobs:
           ls -la preview-artifact
           docker inspect "$MACHINE_NAME" --format '{{json .Mounts}}'
           docker exec "$MACHINE_NAME" ls -la /opt/preview-artifact || true
-          docker exec "$MACHINE_NAME" sh -c \
+          docker exec "$MACHINE_NAME" bash -c \
+            "apt-get update -qq \
+            && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io > /root/apt.log 2>&1"
+          docker exec -d "$MACHINE_NAME" bash -c \
+            "setsid nohup dockerd > /root/dockerd.log 2>&1 &"
+          docker exec "$MACHINE_NAME" bash -c \
             "for i in \$(seq 1 30); do docker version >/dev/null 2>&1 && break; sleep 2; done \
             && cp /opt/preview-artifact/app.tar /root/app.tar \
             && cp /opt/preview-artifact/ztreamer.tar /root/ztreamer.tar \
@@ -309,7 +314,7 @@ jobs:
             && docker load --input /root/app.tar \
             && docker load --input /root/ztreamer.tar \
             && chmod +x /root/ths"
-          docker exec -d "$MACHINE_NAME" sh -c \
+          docker exec -d "$MACHINE_NAME" bash -c \
             "setsid nohup /root/ths --name '$INSTANCE' \
               start --docker --port-offset '$PORT_OFFSET' --no-open \
               > /root/ths-start.log 2>&1 &"
@@ -357,6 +362,7 @@ jobs:
             if ! docker exec "$MACHINE_NAME" /root/ths --name "$INSTANCE" wait --timeout 300; then
               echo "the launcher log inside the machine:" >&2
               docker exec "$MACHINE_NAME" cat /root/ths-start.log >&2 || true
+              docker exec "$MACHINE_NAME" cat /root/dockerd.log >&2 || true
               echo "images visible inside the machine:" >&2
               docker exec "$MACHINE_NAME" docker images --digests >&2 || true
               exit 1

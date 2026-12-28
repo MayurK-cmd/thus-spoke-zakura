@@ -1488,8 +1488,9 @@ def provision_machine(
             *mounts,
             # The machine runs its own Docker daemon, like a VM would.
             # Sharing the host daemon's socket makes the launcher's
-            # container inspections time out.
-            "docker:27-dind",
+            # container inspections time out. Ubuntu, not the Alpine
+            # dind image: the launcher binaries are glibc programs.
+            "ubuntu:24.04", "sleep", "infinity",
         ]
     )
     return Machine(name=name, provider=provider)
