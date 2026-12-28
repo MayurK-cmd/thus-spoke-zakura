@@ -1438,6 +1438,7 @@ def provision_machine(
     server_type: str = DEFAULT_SERVER_TYPE,
     image: str = DEFAULT_MACHINE_IMAGE,
     ssh_keys: Sequence[str] = (),
+    artifact_dir: str = "",
     now: int | None = None,
     dry_run: bool = False,
 ) -> Machine:
@@ -1476,9 +1477,13 @@ def provision_machine(
     # forks and CI, never a production security boundary.
     run = runner or _run_docker
     label_arguments = [item for key, value in labels.items() for item in ("--label", f"{key}={value}")]
+    mounts = (
+        ["-v", f"{artifact_dir}:/tmp/preview-artifact:ro"] if artifact_dir else []
+    )
     run(
         [
             "docker", "run", "-d", "--privileged", "--name", name, *label_arguments,
+            *mounts,
             # The machine runs its own Docker daemon, like a VM would.
             # Sharing the host daemon's socket makes the launcher's
             # container inspections time out.
@@ -1565,6 +1570,7 @@ def command_provision(arguments: argparse.Namespace) -> int:
         server_type=arguments.server_type,
         image=arguments.image,
         ssh_keys=[arguments.ssh_key] if arguments.ssh_key else (),
+        artifact_dir=arguments.artifact_dir,
         dry_run=arguments.dry_run,
     )
     for key, value in machine.outputs().items():
@@ -1668,6 +1674,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     provision.add_argument("--server-type", default=DEFAULT_SERVER_TYPE)
     provision.add_argument("--image", default=DEFAULT_MACHINE_IMAGE)
     provision.add_argument("--ssh-key", default="")
+    provision.add_argument("--artifact-dir", default="")
     provision.add_argument("--dry-run", action="store_true")
     provision.add_argument("--github-output")
     provision.set_defaults(function=command_provision)
